@@ -51,9 +51,7 @@ local function choose_target(options)
   if id then return targets[tonumber(id)] end
 end
 
-local function run(options, ctx)
-  local target = choose_target(options)
-  if not target then return end
+local function choose_snippet(target)
   local name = target.server or target.title or "This machine"
   local items = { { id = "custom", title = "Enter command…" } }
   for i, snippet in ipairs(target.snippets or {}) do
@@ -61,15 +59,18 @@ local function run(options, ctx)
   end
   local id = rex.ui.pick({ title = "Run Command · " .. name, items = items })
   if not id then return end
-  local command
   if id == "custom" then
-    command = rex.ui.input({ title = "Shell command · " .. name })
-  else
-    local snippet = target.snippets[tonumber(id)]
-    if snippet.run then return snippet.run(ctx) end
-    command = snippet.command
+    local command = rex.ui.input({ title = "Shell command · " .. name })
+    if text(command) then return { title = "Run Command", command = command } end
+    return
   end
-  if not text(command) then return end
+  return target.snippets[tonumber(id)]
+end
+
+local function execute(options, target, snippet, ctx)
+  if snippet.run then return snippet.run(ctx) end
+  local name = target.server or target.title or "This machine"
+  local command = snippet.command
   local args = { "new", "--keep-open", "--", "sh", "-c", command }
   if target.server then table.insert(args, 1, "--server=" .. target.server) end
   local result, err = cli(options, args, 20)
@@ -77,29 +78,47 @@ local function run(options, ctx)
   if not result.ok then error(name .. " · " .. result.stderr, 0) end
 end
 
-local function validate(snippets, allow_callback)
-  for _, snippet in ipairs(snippets or {}) do
-    assert(text(snippet.title), "A snippet needs a title")
-    assert((text(snippet.command) and snippet.run == nil) or
-      (allow_callback and type(snippet.run) == "function" and snippet.command == nil),
-      "Provide a shell command or a local callback")
-  end
-end
-
 function M.setup(options)
   options = options or {}
-  validate(options.local_snippets, true)
+  local aliases, actions = {}, {}
+  local function collect(target)
+    for _, snippet in ipairs(target.snippets or {}) do
+      assert(text(snippet.title), "A snippet needs a title")
+      assert((text(snippet.command) and snippet.run == nil) or
+        (not target.server and type(snippet.run) == "function" and snippet.command == nil),
+        "Provide a shell command or a local callback")
+      local alias = snippet.alias
+      if alias ~= nil then
+        assert(type(alias) == "string" and alias:match("^[a-z0-9_]+$"),
+          "A snippet alias must match [a-z0-9_]+")
+        assert(not aliases[alias], "Duplicate snippet alias: " .. alias)
+        aliases[alias] = true
+        actions[#actions + 1] = {
+          name = "run_command_" .. alias,
+          title = snippet.title,
+          run = function(ctx) return execute(options, target, snippet, ctx) end,
+        }
+      end
+    end
+  end
+  collect({ title = options.local_title, snippets = options.local_snippets })
   local seen = {}
   for _, target in ipairs(options.servers or {}) do
     assert(text(target.server) and not seen[target.server], "Expected a unique Rex server")
     seen[target.server] = true
-    validate(target.snippets, false)
+    collect(target)
   end
   rex.action({
     name = "run_command",
     title = "Run Command on Server",
-    run = function(ctx) return run(options, ctx) end,
+    run = function(ctx)
+      local target = choose_target(options)
+      if not target then return end
+      local snippet = choose_snippet(target)
+      if snippet then return execute(options, target, snippet, ctx) end
+    end,
   })
+  for _, action in ipairs(actions) do rex.action(action) end
 end
 
 return M

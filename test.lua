@@ -45,4 +45,47 @@ assert(not launched)
 assert(not pcall(plugin.setup, { servers = { { server = "lab", snippets = {
   { title = "Invalid", run = function() end },
 } } } }))
+
+local registered, count = {}, 0
+rex.action = function(spec)
+  count = count + 1
+  registered[spec.name] = spec
+end
+local disk = { alias = "disk_space", title = "Disk space", command = "df -h" }
+local info = { alias = "lab_info", title = "Lab system info", command = "uname -a" }
+local menu = { title = "Menu only", command = "pwd" }
+local ctx = {}
+plugin.setup({
+  local_snippets = {
+    menu, disk,
+    { alias = "example", title = "Example", run = function(arg) return arg end },
+  },
+  servers = { { server = "lab", snippets = { info } } },
+})
+assert(count == 4 and registered.run_command)
+assert(registered.run_command_disk_space.title == disk.title)
+assert(registered.run_command_lab_info.title == info.title)
+action = registered.run_command.run
+choose("1", "1")
+assert(launched[7] == "pwd")
+choose("1", "2")
+assert(launched[7] == "df -h")
+rex.ui.pick = function() error("Direct actions must skip the picker") end
+registered.run_command_disk_space.run(ctx)
+assert(launched[2] == "new" and launched[7] == "df -h")
+registered.run_command_lab_info.run(ctx)
+assert(launched[2] == "--server=lab" and launched[8] == "uname -a")
+assert(registered.run_command_example.run(ctx) == ctx)
+
+local function rejected(config)
+  local before = count
+  local ok, err = pcall(plugin.setup, config)
+  assert(not ok and err:find("alias") and count == before)
+end
+rejected({ local_snippets = { disk, disk } })
+rejected({ local_snippets = { disk }, servers = { { server = "lab", snippets = { disk } } } })
+rejected({ servers = { { server = "one", snippets = { info } }, { server = "two", snippets = { info } } } })
+for _, invalid in ipairs({ "", "two words", "UPPER", "a-b", false, 42 }) do
+  rejected({ local_snippets = { { alias = invalid, title = "Bad", command = "pwd" } } })
+end
 print("ok")

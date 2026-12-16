@@ -14,13 +14,13 @@ Copy `lua/rex_runcommand.lua` next to your Rex `init.lua`, then add the followin
 require("rex_runcommand").setup({
   local_title = "Laptop",
   local_snippets = {
-    { title = "Disk space", command = "df -h" },
+    { alias = "disk_space", title = "Disk space", command = "df -h" },
   },
   servers = {
     {
       server = "lab",
       snippets = {
-        { title = "System info", command = "uname -a" },
+        { alias = "lab_info", title = "Lab system info", command = "uname -a" },
         { title = "Processes", command = "ps -ef | head" },
       },
     },
@@ -30,6 +30,14 @@ require("rex_runcommand").setup({
 
 Run `rex config reload`. To bind a shortcut, add `rex.bind("ctrl+g>x", "run_command")`.
 Use a different configuration on each machine. Keep private snippets outside this repository.
+
+## Direct palette actions
+
+Set `alias` to run a snippet directly from the command palette without choosing a destination. The palette shows the snippet title, so include the host in the title when useful. A local callback receives the action context as usual.
+
+Aliases must be unique across all local and remote snippets and contain only lowercase ASCII letters, digits and underscores. The action name is `run_command_<alias>` and stays the same when you reorder snippets. For example, bind the disk space action with `rex.bind("ctrl+g>d", "run_command_disk_space")`.
+
+All snippets remain available through **Run Command on Server**. Omit `alias` for menu-only snippets.
 
 ## Destinations
 
