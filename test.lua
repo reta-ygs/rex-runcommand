@@ -71,8 +71,10 @@ assert(launched[7] == "pwd")
 choose("1", "2")
 assert(launched[7] == "df -h")
 rex.ui.pick = function() error("Direct actions must skip the picker") end
+launched = nil
 registered.run_command_disk_space.run(ctx)
 assert(launched[2] == "new" and launched[7] == "df -h")
+launched = nil
 registered.run_command_lab_info.run(ctx)
 assert(launched[2] == "--server=lab" and launched[8] == "uname -a")
 assert(registered.run_command_example.run(ctx) == ctx)
